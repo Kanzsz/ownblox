@@ -14,6 +14,7 @@ import pygame
 
 W, H = 1280, 720
 FOKUS = 760
+FPS, JARAK_TANAH, JARAK_LIHAT, JARAK_MODEL = 60, 24, 46, 44     # diturunkan di HP
 
 KULIT, RAMBUT, HITAM, PUTIH = (255, 214, 180), (50, 32, 24), (25, 25, 30), (250, 250, 250)
 LANGIT_ATAS, LANGIT_BAWAH, KABUT, EMAS = (70, 150, 235), (190, 230, 255), (205, 230, 250), (255, 215, 110)
@@ -861,10 +862,10 @@ class Game(Megah):
 
         for i in range(-32, 32, 2):                      # tanah petak-petak
             for j in range(-32, 32, 2):
-                if abs(i - self.x) > 24 or abs(j - self.z) > 24:
+                if abs(i - self.x) > JARAK_TANAH or abs(j - self.z) > JARAK_TANAH:
                     continue
                 d = self.proyeksi(i + 1, 0, j + 1)[2]
-                if d > 46:
+                if d > JARAK_LIHAT:
                     continue
                 if math.hypot(i + 13, j + 13) < 4.2:
                     warna = campur((70, 170, 235), (170, 230, 255), 0.5 + 0.5 * math.sin(waktu * 2 + i + j))
@@ -911,7 +912,7 @@ class Game(Megah):
                           math.atan2(self.x - m["x"], self.z - m["z"]), 2))
         dalam = [(self.proyeksi(o[0], 1, o[1])[2], o) for o in objek]
         for d, (x, z, balok, putar, tebal) in sorted(dalam, key=lambda a: -a[0]):
-            if 1 < d < 44:
+            if 1 < d < JARAK_MODEL:
                 self.model(x, z, balok, putar, tebal)
 
         self.gambar_efek(waktu)
@@ -960,7 +961,7 @@ class Game(Megah):
     # ---------- Loop utama ----------
     def jalan(self):
         while True:
-            dt = min(self.jam.tick(60) / 1000, 0.05)
+            dt = min(self.jam.tick(FPS) / 1000, 0.05)
             for e in pygame.event.get():
                 if e.type == pygame.QUIT:
                     pygame.quit()
@@ -1346,8 +1347,41 @@ class GameUtama(Game):
 # ---------- Kontrol sentuh (hanya Android) ----------
 class GameSentuh(GameUtama):
     def __init__(self):
-        self.jari = {}
+        global W, FPS, JARAK_TANAH, JARAK_LIHAT, JARAK_MODEL
+        self.jari, self.cache = {}, {}
+        # samakan rasio gambar dengan layar HP supaya penuh
+        pygame.display.init()
+        info = pygame.display.Info()
+        W = int(H * max(info.current_w, info.current_h) / max(1, min(info.current_w, info.current_h)))
+        FPS, JARAK_TANAH, JARAK_LIHAT, JARAK_MODEL = 30, 13, 26, 28
         super().__init__()
+
+    # ---------- versi ringan untuk HP ----------
+    def siapkan(self):
+        super().siapkan()
+        self.flora, self.awan, self.partikel = self.flora[:70], self.awan[:3], []
+        self.cahaya = pygame.Surface((1, 1))
+
+    def pendar(self, x, y, warna, r):
+        pass        # cahaya berpendar paling berat, dimatikan di HP
+
+    def semburan(self, x, z, warna, n=20, kuat=6, y=1.0):
+        super().semburan(x, z, warna, max(1, n // 5), kuat, y)
+        del self.percik[:-60]
+
+    def teks(self, isi, x, y, warna=PUTIH, besar=False, kecil=False):
+        kunci = (isi, tuple(warna), besar, kecil)
+        g = self.cache.get(kunci)
+        if g is None:
+            huruf = self.fb if besar else self.fk if kecil else self.f
+            depan = huruf.render(isi, True, warna)
+            g = pygame.Surface((depan.get_width() + 2, depan.get_height() + 2), pygame.SRCALPHA)
+            g.blit(huruf.render(isi, True, HITAM), (2, 2))
+            g.blit(depan, (0, 0))
+            if len(self.cache) > 300:
+                self.cache.clear()
+            self.cache[kunci] = g
+        self.layar.blit(g, g.get_rect(center=(x, y)))
 
     def daftar_tombol(self):
         """(kotak, tulisan, tombol keyboard) sesuai layar yang sedang tampil."""
